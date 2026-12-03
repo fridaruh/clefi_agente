@@ -17,3 +17,7 @@ servidor/motor/scripts/paridad.config.json
 
 .DS_Store
 _to_delete/
+
+# Supabase CLI (archivos temporales)
+supabase/.temp/
+supabase/.branches/

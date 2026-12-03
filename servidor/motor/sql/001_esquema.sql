@@ -186,3 +186,9 @@ order by diagnostico_id, pregunta_id, secuencia desc;
 
 -- Nadie fuera del motor (llave de servicio) accede por la API pública.
 revoke all on all tables in schema public from anon, authenticated;
+
+-- El motor (llave de servicio) sí necesita acceso. En proyectos nuevos de Supabase las
+-- tablas creadas por SQL no siempre reciben permisos automáticos, por eso se dan aquí.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;

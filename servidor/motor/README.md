@@ -44,6 +44,8 @@ En el simulador puedes escribir `Hola Clefi TALLER-BOG-0412` para simular la ent
 
 ### 1. Supabase (la base de datos)
 
+> **Estado (3 de diciembre de 2026):** las tablas ya están creadas en el proyecto de Supabase de Clefi. Se aplicaron con el conector de Supabase como dos migraciones (`esquema` y `semilla`), que también están en `supabase/migrations/` en la raíz del proyecto. Solo falta el paso 4 (copiar la URL y la llave `service_role` a Railway). Los pasos 1 a 3 sirven si algún día hay que crear otro proyecto.
+
 1. Crea un proyecto en Supabase.
 2. Abre **SQL Editor**, pega el contenido de `sql/001_esquema.sql` y ejecútalo.
 3. Haz lo mismo con `sql/002_semilla.sql` (carga las preguntas, Quipu, Plurall y un taller de ejemplo).
