@@ -1,0 +1,19 @@
+# Claves y configuración local
+.env
+.env.*
+!.env.ejemplo
+
+# Dependencias
+node_modules/
+
+# Sesión de WhatsApp (Baileys): nunca se sube
+auth_info*/
+baileys_auth*/
+*.session.json
+
+# Datos personales para la prueba de paridad
+servidor/motor/scripts/*.csv
+servidor/motor/scripts/paridad.config.json
+
+.DS_Store
+_to_delete/

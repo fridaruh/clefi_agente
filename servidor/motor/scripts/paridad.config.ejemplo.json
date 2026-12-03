@@ -1,0 +1,33 @@
+{
+  "_instrucciones": "Copia este archivo como paridad.config.json y ajusta los nombres de columna a los encabezados reales de tus hojas. Exporta las pestañas 'Cruda' y 'Datos_limpios' como CSV (Archivo > Descargar > CSV) y guárdalas en esta carpeta. Estos archivos tienen datos personales: no los subas a ningún repositorio.",
+  "cruda": "cruda.csv",
+  "esperado": "datos_limpios.csv",
+  "llave": { "cruda": "Teléfono", "esperado": "Teléfono" },
+  "columnasCruda": {
+    "3011": "Edad",
+    "3046": "¿Dónde se mueve o funciona principalmente tu negocio?",
+    "3055": "¿Cuánto tiempo llevas trabajando en este negocio?",
+    "3064": "¿Cada cuánto cambias de ubicación tu negocio?",
+    "3049": "¿Tienes hoy alguna deuda activa?",
+    "3050": "Ventas día bueno",
+    "3051": "Ventas día suave",
+    "3052": "% que se va en mercancía o insumos",
+    "3053": "Medio de pago más usado",
+    "3058": "Soportes de ventas",
+    "3056": "Documento vigente",
+    "3057": "RUT",
+    "3059": "Referencias",
+    "3065": "Qué haría si no alcanza"
+  },
+  "columnasEsperadas": {
+    "p_costos": "P. Costos",
+    "p_historial": "P. Historial",
+    "p_estabilidad": "P. Estabilidad",
+    "p_ingresos": "P. Ingresos",
+    "p_documentacion": "P. Documentación",
+    "p_mora": "P. Mora",
+    "puntaje_final": "Puntaje final",
+    "banda": "Resultado",
+    "capacidad_mensual": "Capacidad mensual"
+  }
+}
