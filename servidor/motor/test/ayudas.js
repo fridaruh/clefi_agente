@@ -5,6 +5,8 @@ import { crearAlmacenMemoria } from '../src/almacen/memoria.js';
 import { modeloNulo } from '../src/interpretacion/modelo.js';
 import { ALIADOS } from '../src/catalogo/aliados.js';
 
+export const LOG_SILENCIOSO = { info: () => {}, error: () => {} };
+
 export const CONFIG_PRUEBA = {
   umbrales: { aceptar: 0.75, confirmar: 0.4, maxRepreguntas: 2 },
   diasAbandono: 7,
@@ -12,11 +14,13 @@ export const CONFIG_PRUEBA = {
   mostrarCapacidad: false,
 };
 
-export function crearEntorno({ modelo = modeloNulo, aliados = ALIADOS, talleres = [], reloj } = {}) {
-  const almacen = crearAlmacenMemoria({ talleres });
+export function crearEntorno({ modelo = modeloNulo, aliados = ALIADOS, talleres = [], reloj, motorExtra = {}, almacenExtra = {} } = {}) {
   let t = reloj ?? new Date('2026-12-01T15:00:00Z').getTime();
+  // El almacén usa el mismo reloj simulado que el motor (antes usaba la hora real y
+  // la prueba de "7 días sin actividad" dependía de la fecha del día en que se corría).
+  const almacen = crearAlmacenMemoria({ talleres, reloj: () => new Date(t), ...almacenExtra });
   const motor = crearMotor({
-    almacen, modelo, config: CONFIG_PRUEBA, aliados, ahora: () => new Date(t),
+    almacen, modelo, config: CONFIG_PRUEBA, aliados, ahora: () => new Date(t), log: LOG_SILENCIOSO, ...motorExtra,
   });
   let n = 0;
   const enviar = async (texto, telefono = '573001234567') => {

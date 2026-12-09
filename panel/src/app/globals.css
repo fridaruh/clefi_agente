@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+/* Sistema de diseño Clefi (PRD 11) */
+:root {
+  --azul-oscuro: #002d47;
+  --azul-claro: #00bce2;
+  --amarillo: #efb22d;
+  --ceniza: #212322;
+  --blanco: #ffffff;
+  --fondo: #edf1f5;
+  --verde: #62b54f;
+  --naranja: #f08a24;
+  --rojo: #d64545;
+  --linea: #dce3ea;
+}
+
+@theme inline {
+  --color-azul-oscuro: var(--azul-oscuro);
+  --color-azul-claro: var(--azul-claro);
+  --color-amarillo: var(--amarillo);
+  --color-ceniza: var(--ceniza);
+  --color-fondo: var(--fondo);
+  --color-verde: var(--verde);
+  --color-naranja: var(--naranja);
+  --color-rojo: var(--rojo);
+  --color-linea: var(--linea);
+  --font-sans: var(--font-lexend);
+  --radius-tarjeta: 16px;
+  --radius-boton: 12px;
+}
+
+html { background: var(--fondo); }
+body {
+  background: var(--fondo);
+  color: var(--ceniza);
+  font-family: var(--font-lexend), system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+/* Tipografía (PRD 11.2) */
+.t-pagina { font-weight: 700; font-size: 28px; line-height: 36px; color: var(--azul-oscuro); }
+.t-seccion { font-weight: 600; font-size: 20px; line-height: 28px; color: var(--azul-oscuro); }
+.t-sub { font-weight: 500; font-size: 15px; line-height: 22px; color: var(--azul-oscuro); }
+.t-pequeno { font-weight: 300; font-size: 13px; line-height: 18px; }
+.t-kpi { font-weight: 800; font-size: 40px; line-height: 44px; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; }
+.cifra { font-variant-numeric: tabular-nums; }
+
+/* Componentes (PRD 11.5) */
+.tarjeta { background: #fff; border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 45, 71, 0.08); padding: 24px; }
+.boton-primario {
+  background: var(--azul-oscuro); color: #fff; border-radius: 12px; font-weight: 500; font-size: 15px;
+  padding: 10px 18px; display: inline-flex; align-items: center; gap: 8px;
+}
+.boton-primario:hover { background: #0a3f5e; }
+.boton-secundario {
+  background: var(--amarillo); color: var(--azul-oscuro); border-radius: 12px; font-weight: 500; font-size: 15px;
+  padding: 10px 18px; display: inline-flex; align-items: center; gap: 8px;
+}
+.boton-borde {
+  background: #fff; color: var(--azul-oscuro); border: 1px solid var(--linea); border-radius: 12px;
+  font-weight: 500; font-size: 15px; padding: 9px 16px; display: inline-flex; align-items: center; gap: 8px;
+}
+.boton-primario:disabled, .boton-secundario:disabled, .boton-borde:disabled { opacity: 0.5; cursor: not-allowed; }
+.campo {
+  border: 1px solid var(--linea); border-radius: 10px; padding: 8px 12px; background: #fff; width: 100%;
+  font-size: 15px; color: var(--ceniza);
+}
+.campo:focus, .boton-primario:focus-visible, .boton-secundario:focus-visible, .boton-borde:focus-visible, a:focus-visible {
+  outline: 2px solid var(--azul-claro); outline-offset: 2px;
+}
+.tabla { width: 100%; border-collapse: collapse; }
+.tabla th {
+  background: rgba(0, 45, 71, 0.06); color: var(--azul-oscuro); font-weight: 500; font-size: 15px;
+  text-align: left; padding: 12px; white-space: nowrap;
+}
+.tabla td { border-bottom: 1px solid var(--linea); padding: 0 12px; height: 48px; }
+
+/* Barra tricolor del pie (PRD 11.4) */
+.barra-tricolor { display: flex; height: 8px; }
+.barra-tricolor span { flex: 1; }
+.barra-tricolor span:nth-child(1) { background: var(--amarillo); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%); }
+.barra-tricolor span:nth-child(2) { background: var(--azul-claro); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%, 8px 50%); margin-left: -6px; }
+.barra-tricolor span:nth-child(3) { background: var(--azul-oscuro); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 8px 50%); margin-left: -6px; }

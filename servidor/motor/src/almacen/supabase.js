@@ -34,6 +34,20 @@ export function crearAlmacenSupabase({ url, llaveServicio }) {
     return filas;
   }
 
+  /** Busca el id de un usuario de Auth por correo: primero en `equipo`, luego en la lista de Auth. */
+  async function idUsuarioPorCorreo(correo) {
+    const fila = ok(await sb.from('equipo').select('user_id').eq('correo', correo.toLowerCase()).limit(1).maybeSingle());
+    if (fila) return fila.user_id;
+    for (let page = 1; page <= 50; page += 1) {
+      const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 200 });
+      if (error) throw new Error(`Supabase Auth: ${error.message}`);
+      const u = data.users.find((x) => (x.email || '').toLowerCase() === correo.toLowerCase());
+      if (u) return u.id;
+      if (data.users.length < 200) return null;
+    }
+    return null;
+  }
+
   const mapaRespuestas = (filas) => Object.fromEntries(filas.map((r) => [r.pregunta_id, normalizarRespuesta(r)]));
   const normalizarRespuesta = (r) => ({ ...r, valor_numerico: r.valor_numerico == null ? null : Number(r.valor_numerico) });
   const normalizarResultado = (r) => r && ({
@@ -176,6 +190,56 @@ export function crearAlmacenSupabase({ url, llaveServicio }) {
         envios: envPorPart.get(d.participante_id) || [],
         ruta2: ruta2.find((r) => r.diagnostico_id === d.id) || null,
       }));
+    },
+
+    // ------------------------------------------------ panel de seguimiento
+    // Si una tabla nueva no existe todavía, estas lecturas lanzan error y el motor
+    // sigue con la última copia en memoria (o con las reglas del código).
+
+    async cargarRequisitosAliado() {
+      return ok(await sb.from('requisitos_aliado').select('*').eq('activo', true).order('aliado_id').order('orden'));
+    },
+    async cargarContenidosDetalle() {
+      return ok(await sb.from('contenidos_detalle').select('*').eq('activo', true));
+    },
+    async cargarPlantillaPublicada() {
+      return ok(await sb.from('plantillas_resultado').select('*').eq('estado', 'publicada').maybeSingle());
+    },
+
+    async resultadoAnterior(participanteId, version) {
+      const previo = ok(await sb.from('diagnosticos').select('id').eq('participante_id', participanteId)
+        .eq('estado', 'completo').lt('version', version).order('version', { ascending: false }).limit(1).maybeSingle());
+      return previo ? this.resultadoDe(previo.id) : null;
+    },
+
+    async registrarUsoModelo(fila) { ok(await sb.from('uso_modelo').insert(fila)); },
+
+    async registrarCanalEstado(fila) { return ok(await sb.from('canal_estado').insert(fila).select().single()); },
+    async ultimasRevisionesCanal(n) {
+      return ok(await sb.from('canal_estado').select('*').order('revisado_en', { ascending: false }).order('id', { ascending: false }).limit(n));
+    },
+
+    async adminsActivos() {
+      return ok(await sb.from('equipo').select('user_id, nombre, correo').eq('rol', 'admin').eq('activo', true));
+    },
+
+    /**
+     * Invita por correo con la API de administración de Supabase Auth (llave de servicio).
+     * Si la persona ya tiene usuario, no se reenvía la invitación: se devuelve su id.
+     */
+    async invitarUsuario(correo, redirectTo) {
+      const { data, error } = await sb.auth.admin.inviteUserByEmail(correo, { redirectTo });
+      if (!error) return { user_id: data.user.id, ya_existia: false };
+      const yaRegistrado = error.status === 422 || /already|registered|exists/i.test(error.message || '')
+        || ['email_exists', 'user_already_exists'].includes(error.code);
+      if (!yaRegistrado) throw new Error(`Supabase Auth: ${error.message}`);
+      const id = await idUsuarioPorCorreo(correo);
+      if (!id) throw new Error('Supabase Auth: el usuario ya existe pero no se encontró su id');
+      return { user_id: id, ya_existia: true };
+    },
+
+    async guardarMiembroEquipo(fila) {
+      return ok(await sb.from('equipo').upsert(fila, { onConflict: 'user_id' }).select().single());
     },
 
     async avanceTaller(codigo) {

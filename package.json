@@ -15,7 +15,8 @@
     "paridad": "node servidor/motor/scripts/paridad.js",
     "sync-sheets": "node servidor/motor/scripts/sync-sheets.js",
     "semilla-sql": "node servidor/motor/scripts/generar-semilla.js",
-    "evaluar-dudas": "node servidor/motor/scripts/evaluar-dudas.js"
+    "evaluar-dudas": "node servidor/motor/scripts/evaluar-dudas.js",
+    "revisar-canal": "node servidor/motor/scripts/revisar-canal.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -124,3 +124,36 @@ export const DETALLE_POR_REQUISITO = {
 export function nombreDetalle(clave) {
   return DETALLES[clave]?.nombre || clave;
 }
+
+// ---------------------------------------------------------------- contenidos desde la tabla
+// El panel edita los contenidos en `contenidos_detalle`. Si la tabla no tiene un detalle
+// (o no se pudo leer), se usa el texto de DETALLES. Con la semilla inicial el resultado es
+// idéntico al de hoy, porque todo el texto está en `como_conseguirlo` y no hay enlaces.
+
+/** Filas de `contenidos_detalle` -> { [detalle_id]: { nombre, explicacion, enlace } } */
+export function contenidosDesdeFilas(filas) {
+  const salida = {};
+  for (const f of filas || []) {
+    if (!f?.detalle_id || f.activo === false) continue;
+    const explicacion = [f.que_es, f.por_que_importa, f.como_conseguirlo]
+      .map((t) => String(t ?? '').trim()).filter(Boolean).join(' ');
+    salida[f.detalle_id] = {
+      nombre: String(f.nombre_persona || '').trim() || DETALLES[f.detalle_id]?.nombre || f.detalle_id,
+      explicacion,
+      enlace: String(f.enlace || '').trim() || null,
+    };
+  }
+  return salida;
+}
+
+/** Contenido de un detalle: primero la tabla, si no el código. */
+export function contenidoDetalle(clave, tabla = null) {
+  const d = tabla?.[clave] || DETALLES[clave];
+  return { nombre: d?.nombre || clave, explicacion: d?.explicacion || '', enlace: d?.enlace || null };
+}
+
+/** Texto que envía el agente para un detalle: la explicación y, si hay enlace, una línea más. */
+export function textoDetalle(clave, tabla = null) {
+  const d = contenidoDetalle(clave, tabla);
+  return d.enlace ? `${d.explicacion}\n👉 Más información: ${d.enlace}` : d.explicacion;
+}

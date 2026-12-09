@@ -29,11 +29,16 @@ export function respuestaSegura(texto) {
   return !PROHIBIDO.some((re) => re.test(texto));
 }
 
-export function crearModelo({ fetchFn = globalThis.fetch, opciones = config.modelo } = {}) {
-  async function chat(prompt, { json = true } = {}) {
+// `registrarUso` recibe { tarea, modelo, tokens_entrada, tokens_salida, duracion_ms, ok } después de
+// cada llamada (ver usoModelo.js). Nunca recibe el texto enviado.
+export function crearModelo({ fetchFn = globalThis.fetch, opciones = config.modelo, registrarUso = null } = {}) {
+  async function chat(prompt, { json = true, tarea = 'otra' } = {}) {
     if (!opciones.llave) throw new Error('Falta OLLAMA_API_KEY');
     const control = new AbortController();
     const reloj = setTimeout(() => control.abort(), opciones.limiteMs);
+    const inicio = Date.now();
+    let datos = null;
+    let exito = false;
     try {
       const res = await fetchFn(opciones.url, {
         method: 'POST',
@@ -48,12 +53,29 @@ export function crearModelo({ fetchFn = globalThis.fetch, opciones = config.mode
         }),
       });
       if (!res.ok) throw new Error(`Modelo respondió ${res.status}`);
-      const datos = await res.json();
+      datos = await res.json();
       const contenido = datos?.message?.content ?? '';
-      return json ? JSON.parse(contenido.slice(contenido.indexOf('{'), contenido.lastIndexOf('}') + 1)) : contenido.trim();
+      const salida = json ? JSON.parse(contenido.slice(contenido.indexOf('{'), contenido.lastIndexOf('}') + 1)) : contenido.trim();
+      exito = true;
+      return salida;
     } finally {
       clearTimeout(reloj);
+      anotarUso({ tarea, datos, duracion: Date.now() - inicio, exito });
     }
+  }
+
+  function anotarUso({ tarea, datos, duracion, exito }) {
+    if (!registrarUso) return;
+    try {
+      registrarUso({
+        tarea,
+        modelo: opciones.nombre,
+        tokens_entrada: datos?.prompt_eval_count ?? 0,
+        tokens_salida: datos?.eval_count ?? 0,
+        duracion_ms: duracion,
+        ok: exito,
+      });
+    } catch { /* el registro nunca debe romper la conversación */ }
   }
 
   return {
@@ -62,7 +84,7 @@ export function crearModelo({ fetchFn = globalThis.fetch, opciones = config.mode
       const opcionesTxt = (pregunta.opciones || []).map((o) => `${o.id}: ${o.texto}`).join('\n') || '(sin opciones: es un valor)';
       const r = await chat(rellenar(plantilla('interpretar'), {
         tipo: pregunta.tipo, pregunta: pregunta.texto, opciones: opcionesTxt, respuesta,
-      }));
+      }), { tarea: 'interpretar' });
       return {
         tipo: ['respuesta', 'duda', 'otro'].includes(r.tipo) ? r.tipo : 'respuesta',
         opciones: Array.isArray(r.opciones) ? r.opciones.map(String) : [],
@@ -77,15 +99,15 @@ export function crearModelo({ fetchFn = globalThis.fetch, opciones = config.mode
       const conocimiento = buscarConocimiento(duda);
       const texto = await chat(rellenar(plantilla('dudas'), {
         duda, pregunta_pendiente: preguntaPendiente?.texto || '', conocimiento,
-      }), { json: false });
+      }), { json: false, tarea: 'duda' });
       if (texto.includes('[SIN_INFO]')) return null;
       return respuestaSegura(texto) ? texto.replace(/—/g, ',') : null;
     },
 
-    /** Clasifica texto libre en una de varias opciones { id: texto }. */
-    async clasificar(preguntaTexto, opcionesMapa, respuesta) {
+    /** Clasifica texto libre en una de varias opciones { id: texto }. `tarea` solo sirve para el registro de consumo. */
+    async clasificar(preguntaTexto, opcionesMapa, respuesta, tarea = 'otra') {
       const opcionesTxt = Object.entries(opcionesMapa).map(([id, t]) => `${id}: ${t}`).join('\n');
-      const r = await chat(rellenar(plantilla('clasificar'), { pregunta: preguntaTexto, opciones: opcionesTxt, respuesta }));
+      const r = await chat(rellenar(plantilla('clasificar'), { pregunta: preguntaTexto, opciones: opcionesTxt, respuesta }), { tarea });
       return { opcion: opcionesMapa[r.opcion] ? r.opcion : null, confianza: Number(r.confianza) || 0 };
     },
   };

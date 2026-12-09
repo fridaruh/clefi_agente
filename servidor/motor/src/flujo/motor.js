@@ -4,16 +4,30 @@
 
 import { PREGUNTAS, preguntaPorId, siguientePregunta, formatearPregunta } from '../catalogo/preguntas.js';
 import { ALIADOS } from '../catalogo/aliados.js';
-import { DETALLES, DETALLE_POR_REQUISITO, nombreDetalle } from '../catalogo/detalles.js';
+import { DETALLE_POR_REQUISITO, contenidosDesdeFilas, contenidoDetalle, textoDetalle } from '../catalogo/detalles.js';
 import { calcularResultado, NA } from '../dominio/puntaje.js';
-import { perfilDesde, evaluarAliado, ordenarPorMatch, seEvaluaConAliados } from '../dominio/aliados.js';
+import { perfilDesde, evaluarAliado, ordenarPorMatch, seEvaluaConAliados, compilarRequisitos } from '../dominio/aliados.js';
 import { interpretar, textoOpcion, formatoPesos } from '../interpretacion/interpretar.js';
 import { parsearSiNo, parsearTipoDocumento, buscarDepartamento, pareceDuda } from '../interpretacion/parsers.js';
 import { normalizar } from '../interpretacion/texto.js';
 import { T, RAZONES_NO_SOLICITAR } from './textos.js';
 import { mensajeResultado, nombrePila } from './plantillaResultado.js';
+import { mensajeDesdePlantilla } from './plantillaPublicada.js';
+import { contextoUso } from '../interpretacion/usoModelo.js';
 
 const DATOS_INDISPENSABLES = ['3011', '3050', '3051', '3052'];
+// Versión de reglas por defecto (la misma que el valor por defecto de resultados.reglas_version).
+export const REGLAS_VERSION_POR_DEFECTO = '2026-12-01';
+
+/** Mayor `reglas_version` entre las preguntas del catálogo (viene de preguntas.reglas_puntaje). */
+export function reglasVersionDe(catalogo) {
+  let mayor = null;
+  for (const p of catalogo || []) {
+    const v = p?.reglas_version == null ? '' : String(p.reglas_version);
+    if (v && (mayor === null || v > mayor)) mayor = v;
+  }
+  return mayor || REGLAS_VERSION_POR_DEFECTO;
+}
 const MINUTOS_PARA_SALUDO = 30;
 
 /** Misma regla que limpiarTelefono del Apps Script: 10 dígitos colombianos. */
@@ -26,15 +40,32 @@ export function limpiarTelefono(tel) {
 
 export function crearMotor({
   almacen, modelo, config, catalogo: catalogoInicial = PREGUNTAS, aliados: aliadosIniciales = ALIADOS,
-  ahora = () => new Date(), alCambiar = () => {},
+  requisitos = null, contenidos = null, plantilla = null,
+  ahora = () => new Date(), alCambiar = () => {}, log = console,
 }) {
   // Catálogo y aliados se pueden recargar desde la base sin reiniciar (por ejemplo, al cargar las URL).
   let catalogo = catalogoInicial;
   let aliados = aliadosIniciales;
-  function recargar({ catalogo: c, aliados: a } = {}) {
+  // Configuración del panel (tablas requisitos_aliado, contenidos_detalle y plantilla publicada).
+  // Vacías = se usa lo del código, exactamente como antes del panel.
+  const avisar = (m) => log.info?.(m);
+  let reglasTabla = compilarRequisitos(requisitos, avisar);
+  let contenidosTabla = contenidosDesdeFilas(contenidos);
+  let plantillaPublicada = plantilla || null;
+
+  /**
+   * Cambia la configuración en memoria. Un valor `undefined` significa "no se pudo leer":
+   * se conserva la última copia. `null` o lista vacía significa "la tabla está vacía":
+   * se vuelve a lo del código.
+   */
+  function recargar({ catalogo: c, aliados: a, requisitos: r, contenidos: co, plantilla: pl } = {}) {
     if (c?.length) catalogo = c;
     if (a?.length) aliados = a;
+    if (r !== undefined) reglasTabla = compilarRequisitos(r, avisar);
+    if (co !== undefined) contenidosTabla = contenidosDesdeFilas(co);
+    if (pl !== undefined) plantillaPublicada = pl || null;
   }
+  const nombreDet = (k) => contenidoDetalle(k, contenidosTabla).nombre;
   const umbrales = config.umbrales;
   const colas = new Map(); // una cola por teléfono: los mensajes de una persona se procesan en orden
 
@@ -57,6 +88,7 @@ export function crearMotor({
       if (ya) return ya; // idempotencia: mismo mensaje, misma respuesta, sin registrar dos veces
     }
     const ctx = await cargarContexto(entrada);
+    const preguntaAntes = ctx.diag.pregunta_actual;
     const salida = [];
     const decir = (...m) => salida.push(...m.filter(Boolean));
 
@@ -65,12 +97,16 @@ export function crearMotor({
     } else if (!String(entrada.texto ?? '').trim()) {
       decir(T.soloTexto, await textoPasoActual(ctx));
     } else {
-      await manejar(ctx, String(entrada.texto), decir);
+      // El diagnóstico queda disponible para el registro de consumo del modelo (uso_modelo).
+      await contextoUso.run({ diagnostico_id: ctx.diag.id }, () => manejar(ctx, String(entrada.texto), decir));
     }
 
     const respuesta = { mensajes: limitar(salida).map((texto) => ({ texto })), estado: ctx.diag.estado };
-    await almacen.registrarMensaje({ diagnostico_id: ctx.diag.id, direccion: 'entrada', texto: entrada.texto ?? `[${entrada.tipo}]`, mensaje_id: entrada.mensaje_id || null });
-    for (const m of respuesta.mensajes) await almacen.registrarMensaje({ diagnostico_id: ctx.diag.id, direccion: 'salida', texto: m.texto, mensaje_id: null });
+    // El número de documento (#3010) no se guarda completo en el historial (PRD panel 12).
+    const enDocumento = preguntaAntes === '3010' || ctx.diag.pregunta_actual === '3010';
+    const paraLog = (t) => (enDocumento ? ocultarDocumento(t) : t);
+    await almacen.registrarMensaje({ diagnostico_id: ctx.diag.id, direccion: 'entrada', texto: paraLog(entrada.texto ?? `[${entrada.tipo}]`), mensaje_id: entrada.mensaje_id || null });
+    for (const m of respuesta.mensajes) await almacen.registrarMensaje({ diagnostico_id: ctx.diag.id, direccion: 'salida', texto: paraLog(m.texto), mensaje_id: null });
     if (entrada.mensaje_id) await almacen.guardarProcesado(entrada.mensaje_id, respuesta);
     return respuesta;
   }
@@ -488,6 +524,7 @@ export function crearMotor({
     const tipoDoc = respuestas['3010']?.opcion_id && respuestas['3010'].opcion_id !== NA ? respuestas['3010'].opcion_id : null;
     const filaResultado = {
       diagnostico_id: ctx.diag.id, ...resultado, tipo_documento: tipoDoc, es_menor: typeof edad === 'number' ? edad < 18 : null,
+      reglas_version: reglasVersionDe(catalogo),
     };
     await almacen.guardarResultado(filaResultado);
     await actualizar(ctx, { estado: 'completo', completado_en: ahora().toISOString(), contexto: {} });
@@ -496,21 +533,33 @@ export function crearMotor({
     let matches = [];
     if (evaluar) {
       const perfil = perfilDesde({ telefono: ctx.participante.telefono, respuestas, resultado });
-      matches = aliadosActivos().map((a) => evaluarAliado(a, perfil));
+      matches = aliadosActivos().map((a) => evaluarAliado(a, perfil, reglasTabla[a.id]));
       await almacen.guardarMatches(ctx.diag.id, matches);
     }
     const aplican = matches.filter((m) => m.n_faltantes === 0).map((m) => nombreAliado(m.aliado_id));
-    decir(mensajeResultado({ respuestas, resultado, aliadosQueAplican: aplican, mostrarCapacidad: config.mostrarCapacidad }));
+
+    // La ruta se decide antes de enviar el resultado para poder llenar {{siguiente_paso}}.
+    const menor = typeof edad !== 'number' || edad < 18;
+    let orden = [];
+    if (evaluar) {
+      const excluidos = (await almacen.enviosDe(ctx.participante.id)).map((e) => e.aliado_id);
+      orden = ordenarPorMatch(matches, aliadosActivos(), excluidos);
+    }
+    let ruta;
+    if (!evaluar) ruta = menor ? 'menor' : 'rojo';
+    else if (!orden.length) ruta = 'ya_enviados';
+    else if (resultado.banda === 'verde') ruta = 'ruta1';
+    else ruta = !resultado.detalles.length && !detallesDeFaltantes(orden[0].faltantes).length && orden[0].n_faltantes === 0 ? 'ruta1' : 'ruta2';
+
+    decir(await mensajeFinal({ ctx, respuestas, resultado, aplican, ruta }));
     alCambiar({ tipo: 'diagnostico_completo', diagnostico_id: ctx.diag.id });
 
     if (!evaluar) {
-      if (typeof edad !== 'number' || edad < 18) decir(T.menor); // menor de edad o sin edad: sin aliados
+      if (menor) decir(T.menor); // menor de edad o sin edad: sin aliados
       else decir(`${T.rojo} ${T.invitacion}`);
       return irACierre(ctx, decir);
     }
 
-    const excluidos = (await almacen.enviosDe(ctx.participante.id)).map((e) => e.aliado_id);
-    const orden = ordenarPorMatch(matches, aliadosActivos(), excluidos);
     if (!orden.length) {
       decir(T.yaEnviados);
       return irACierre(ctx, decir);
@@ -522,6 +571,31 @@ export function crearMotor({
     return ruta2Inicio(ctx, resultado, mejor, respuestas, decir);
   }
 
+  /**
+   * Mensaje de resultado: la plantilla publicada en el panel si existe; si no hay
+   * o falla al armarse, el mensaje de siempre (plantillaResultado.js).
+   */
+  async function mensajeFinal({ ctx, respuestas, resultado, aplican, ruta }) {
+    const deCodigo = () => mensajeResultado({
+      respuestas, resultado, aliadosQueAplican: aplican, mostrarCapacidad: config.mostrarCapacidad, nombreDetalle: nombreDet,
+    });
+    const pl = plantillaPublicada;
+    if (!pl?.cuerpo_texto) return deCodigo();
+    try {
+      const [anterior, taller] = await Promise.all([
+        almacen.resultadoAnterior ? almacen.resultadoAnterior(ctx.participante.id, ctx.diag.version) : null,
+        ctx.diag.taller_id ? almacen.tallerPorId(ctx.diag.taller_id) : null,
+      ]);
+      return mensajeDesdePlantilla(pl, {
+        respuestas, resultado, catalogo, aliadosQueAplican: aplican, siguientePaso: T.siguientePaso[ruta] || '',
+        resultadoAnterior: anterior, fecha: ahora(), taller, nombreDetalle: nombreDet,
+      }, { avisar });
+    } catch (e) {
+      log.error?.(`[plantilla] no se pudo usar la plantilla publicada (versión ${pl.version ?? '?'}): ${e.message}. Se usa el mensaje del código.`);
+      return deCodigo();
+    }
+  }
+
   function aliadosActivos() { return aliados.filter((a) => a.activo !== false); }
   function nombreAliado(id) { return aliados.find((a) => a.id === id)?.nombre || id; }
   function aliadoPorId(id) { return aliados.find((a) => a.id === id); }
@@ -529,7 +603,7 @@ export function crearMotor({
   async function ruta1Inicio(ctx, match, decir) {
     if (match.n_faltantes === 0) return enviarEnlace(ctx, match.aliado_id, decir);
     const lista = detallesDeFaltantes(match.faltantes);
-    const texto = lista.map((k) => `📌 ${nombreDetalle(k)}: ${DETALLES[k]?.explicacion || ''}`).join('\n');
+    const texto = lista.map((k) => `📌 ${nombreDet(k)}: ${textoDetalle(k, contenidosTabla)}`).join('\n');
     await actualizar(ctx, { pregunta_actual: 'r1_requisito' });
     return decir(T.requisitoAliado(nombreAliado(match.aliado_id), texto));
   }
@@ -543,7 +617,7 @@ export function crearMotor({
     if (!lista.length && mejor.n_faltantes === 0) return enviarEnlace(ctx, mejor.aliado_id, decir); // PRD 10.2: se trata como Ruta 1
     await almacen.guardarRuta2(ctx.diag.id, { detalles: lista });
     await actualizar(ctx, { pregunta_actual: 'r2_ofrece' });
-    return decir(T.ruta2Resumen(nombrePila(respuestas['3009']?.valor_texto) || 'emprendedor(a)', lista.map(nombreDetalle)));
+    return decir(T.ruta2Resumen(nombrePila(respuestas['3009']?.valor_texto) || 'emprendedor(a)', lista.map(nombreDet)));
   }
 
   async function enviarEnlace(ctx, aliadoId, decir) {
@@ -654,7 +728,7 @@ export function crearMotor({
         if (sn === 'si') {
           await almacen.guardarRuta2(ctx.diag.id, { acepta_conversar: true });
           const lista = await detallesRuta2(ctx);
-          const explicaciones = lista.map((k) => `📌 *${nombreDetalle(k)}*\n${DETALLES[k]?.explicacion || ''}${DETALLES[k]?.enlace ? `\n👉 ${DETALLES[k].enlace}` : ''}`);
+          const explicaciones = lista.map((k) => `📌 *${nombreDet(k)}*\n${textoDetalle(k, contenidosTabla)}`);
           await actualizar(ctx, { pregunta_actual: 'r2_verifica' });
           return decir(explicaciones.join('\n\n'), T.ruta2Verificar);
         }
@@ -712,13 +786,13 @@ export function crearMotor({
     const num = n.match(/^([1-7])\b/);
     const claves = Object.keys(RAZONES_NO_SOLICITAR);
     if (num) return claves[Number(num[1]) - 1];
-    const c = await clasificarSeguro('¿Por qué no vas a solicitar el crédito?', RAZONES_NO_SOLICITAR, texto);
+    const c = await clasificarSeguro('¿Por qué no vas a solicitar el crédito?', RAZONES_NO_SOLICITAR, texto, 'clasificar_razon');
     return c.opcion && c.confianza >= umbrales.confirmar ? c.opcion : 'otra';
   }
 
-  async function clasificarSeguro(pregunta, opciones, texto) {
+  async function clasificarSeguro(pregunta, opciones, texto, tarea = 'otra') {
     try {
-      return await modelo.clasificar(pregunta, opciones, texto);
+      return await modelo.clasificar(pregunta, opciones, texto, tarea);
     } catch {
       return { opcion: null, confianza: 0 };
     }
@@ -733,5 +807,14 @@ export function crearMotor({
     }
   }
 
-  return { procesarMensaje, recargar, aliados: () => aliados };
+  return {
+    procesarMensaje, recargar, aliados: () => aliados,
+    // Para pruebas y diagnóstico: qué configuración está usando el motor ahora.
+    configuracion: () => ({ reglasTabla, contenidosTabla, plantillaPublicada, reglasVersion: reglasVersionDe(catalogo) }),
+  };
+}
+
+/** Oculta secuencias de 5 o más dígitos (con puntos o espacios) conservando los 4 últimos. */
+export function ocultarDocumento(texto) {
+  return String(texto ?? '').replace(/\d[\d. ]{3,}\d/g, (m) => `•••••${m.replace(/\D/g, '').slice(-4)}`);
 }

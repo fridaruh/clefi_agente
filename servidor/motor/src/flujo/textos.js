@@ -66,6 +66,16 @@ export const T = {
   porQueNoPresentar: 'Con toda tranquilidad, cuéntanos, ¿por qué no?',
   siONo: 'Respóndeme Sí o No, por favor 🙏',
 
+  // {{siguiente_paso}} de la plantilla publicada: solo una transición breve. Los mensajes
+  // de la ruta (enlace, Ruta 2, cierre) siguen saliendo después, igual que hoy.
+  siguientePaso: {
+    ruta1: 'Ahora te cuento cómo seguir con tu solicitud 👇',
+    ruta2: 'Ahora te cuento qué podemos ajustar juntos 👇',
+    rojo: 'Ahora te cuento cómo seguimos 👇',
+    menor: 'Ahora te cuento cómo seguimos 👇',
+    ya_enviados: 'Ahora te cuento cómo seguimos 👇',
+  },
+
   rojo: 'Por ahora tu negocio todavía no cumple las condiciones para presentar una solicitud con nuestros aliados.',
   menor: '¡Gracias por participar y por la información que compartiste! 💛',
 

@@ -55,6 +55,16 @@ export const config = {
   openclawEnvioUrl: process.env.OPENCLAW_ENVIO_URL || '',
   openclawEnvioToken: process.env.OPENCLAW_ENVIO_TOKEN || '',
 
+  // Panel de seguimiento (PRD del panel 6.8)
+  recargaMs: num(process.env.RECARGA_CONFIG_MS, 60_000), // cada cuánto se releen preguntas, aliados, requisitos, contenidos y plantilla
+  envioPanelIntervaloMs: num(process.env.ENVIO_PANEL_INTERVALO_MS, 3000), // pausa entre envíos iniciados desde el panel
+  envioPanelMaxEnCola: num(process.env.ENVIO_PANEL_MAX_EN_COLA, 10),
+  openclawEstadoUrl: process.env.OPENCLAW_ESTADO_URL || '', // estado de la sesión de WhatsApp (pendiente PS2)
+  openclawEstadoToken: process.env.OPENCLAW_ESTADO_TOKEN || '',
+  resendApiKey: process.env.RESEND_API_KEY || '', // correo de alerta del canal
+  alertaRemitente: process.env.ALERTA_REMITENTE || '',
+  panelUrl: (process.env.PANEL_URL || '').replace(/\/+$/, ''), // para el enlace de invitación al equipo
+
   conocimientoDir: process.env.CONOCIMIENTO_DIR || path.join(RAIZ_REPO, 'conocimiento'),
   promptsDir: process.env.PROMPTS_DIR || path.join(RAIZ_REPO, 'agente', 'prompts'),
 };

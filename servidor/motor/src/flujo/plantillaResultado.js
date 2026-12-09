@@ -13,7 +13,8 @@ export function nombrePila(nombreMayus) {
   return primero.charAt(0) + primero.slice(1).toLowerCase();
 }
 
-export function mensajeResultado({ respuestas, resultado, aliadosQueAplican = [], mostrarCapacidad = false }) {
+// `nombreDet` permite usar el nombre que el equipo editó en `contenidos_detalle` (por defecto, el del código).
+export function mensajeResultado({ respuestas, resultado, aliadosQueAplican = [], mostrarCapacidad = false, nombreDetalle: nombreDet = nombreDetalle }) {
   const nombre = nombrePila(respuestas['3009']?.valor_texto);
   const banda = BANDAS[resultado.banda];
   const sector = respuestas['3045']?.opcion_id && respuestas['3045'].opcion_id !== 'NA'
@@ -27,7 +28,7 @@ export function mensajeResultado({ respuestas, resultado, aliadosQueAplican = []
   ].map(([k, v]) => `• ${DIMENSIONES[k].nombre}: ${coma(v)}`).join('\n');
 
   const detalles = resultado.detalles?.length
-    ? `🔴 Detalles por mejorar:\n${resultado.detalles.map((d) => `• ${nombreDetalle(d)}`).join('\n')}`
+    ? `🔴 Detalles por mejorar:\n${resultado.detalles.map((d) => `• ${nombreDet(d)}`).join('\n')}`
     : '✅ No encontramos detalles en rojo.';
 
   const partes = [

@@ -56,30 +56,81 @@ export function perfilDesde({ telefono, respuestas, resultado }) {
   };
 }
 
-export function evaluarAliado(aliado, perfil) {
-  const reglas = REQUISITOS[aliado.id];
+// ---------------------------------------------------------------- requisitos desde la tabla
+// El panel guarda los requisitos en `requisitos_aliado`. Cada fila se traduce a una regla
+// equivalente a las de REQUISITOS. El faltante se reporta con `clave` (edad, medio_pago, ...),
+// así DETALLE_POR_REQUISITO y NOMBRE_REQUISITO siguen funcionando.
+
+export const REGLAS_ESPECIALES = {
+  edad_18: (p) => esMayor(p.edad),
+  capacidad_mayor_0: (p) => capacidadOk(p.capacidad),
+  correo_valido: (p) => Boolean(p.correo),
+  tipo_documento_cc: (p) => p.tipo_documento === 'CC',
+  ingresos_mayor_0: (p) => (p.bueno ?? 0) > 0 || (p.suave ?? 0) > 0,
+  telefono_registrado: (p) => Boolean(p.telefono),
+};
+
+/**
+ * Convierte las filas de `requisitos_aliado` en { [aliado_id]: { reglas: [[clave, fn]], nombres: { clave: texto } } }.
+ * Si alguna fila de un aliado no se puede interpretar, ese aliado se descarta completo
+ * (se usan las reglas del código) y se avisa con `avisar`.
+ */
+export function compilarRequisitos(filas, avisar = () => {}) {
+  const salida = {};
+  const invalidos = new Set();
+  const activas = (filas || []).filter((f) => f && f.activo !== false && f.aliado_id && f.clave)
+    .sort((a, b) => String(a.aliado_id).localeCompare(String(b.aliado_id)) || (a.orden ?? 0) - (b.orden ?? 0));
+  for (const f of activas) {
+    let cumple = null;
+    if (f.regla_especial) {
+      cumple = REGLAS_ESPECIALES[f.regla_especial] || null;
+    } else if (f.pregunta_id && Array.isArray(f.opciones_cumple)) {
+      const preguntaId = String(f.pregunta_id);
+      const validas = f.opciones_cumple.map(String);
+      cumple = (p) => validas.includes(p.opciones?.[preguntaId]);
+    }
+    if (!cumple) {
+      invalidos.add(f.aliado_id);
+      avisar(`[requisitos] la fila ${f.id} de ${f.aliado_id} no se puede interpretar; se usan las reglas del código para ese aliado`);
+      continue;
+    }
+    const entrada = (salida[f.aliado_id] ||= { reglas: [], nombres: {} });
+    entrada.reglas.push([f.clave, cumple]);
+    if (f.nombre_persona) entrada.nombres[f.clave] = f.nombre_persona;
+  }
+  for (const id of invalidos) delete salida[id];
+  return salida;
+}
+
+/**
+ * Evalúa un aliado. `desdeTabla` es la entrada de compilarRequisitos() para ese aliado;
+ * si no existe, se usan las reglas del código (REQUISITOS).
+ */
+export function evaluarAliado(aliado, perfil, desdeTabla = null) {
+  const reglas = desdeTabla?.reglas?.length ? desdeTabla.reglas : REQUISITOS[aliado.id];
   if (!reglas) throw new Error(`Aliado sin requisitos definidos: ${aliado.id}`);
   const faltantes = reglas.filter(([, cumple]) => !cumple(perfil)).map(([clave]) => clave);
-  const { etiqueta, mensaje, grupo } = etiquetaDe(aliado, faltantes);
+  const nombresTabla = desdeTabla?.reglas?.length ? desdeTabla.nombres : null;
+  const { etiqueta, mensaje, grupo } = etiquetaDe(aliado, faltantes, nombresTabla);
   return { aliado_id: aliado.id, faltantes, n_faltantes: faltantes.length, etiqueta, mensaje, grupo };
 }
 
-function nombres(faltantes) {
-  return faltantes.map((f) => NOMBRE_REQUISITO[f] || f).join(', ');
+function nombres(faltantes, nombresTabla) {
+  return faltantes.map((f) => nombresTabla?.[f] || NOMBRE_REQUISITO[f] || f).join(', ');
 }
 
 /** Etiquetas del panel (PRD 9.3). grupo sirve para ordenar: 0 aplica, 1, 2, 3 = 3 o más. */
-export function etiquetaDe(aliado, faltantes) {
+export function etiquetaDe(aliado, faltantes, nombresTabla = null) {
   const n = faltantes.length;
   if (n === 0) return { grupo: 0, etiqueta: '🟢', mensaje: `🟢 Aplica para ${aliado.nombre}.` };
   if (n === 1) {
     if (aliado.id === 'plurall' && faltantes[0] === 'cuenta_bancaria') {
       return { grupo: 1, etiqueta: '🟡', mensaje: '🟡 La cuenta bancaria es lo único que le falta para aplicar a Plurall.' };
     }
-    return { grupo: 1, etiqueta: '🟡', mensaje: `🟡 Le falta 1 requisito (${nombres(faltantes)}).` };
+    return { grupo: 1, etiqueta: '🟡', mensaje: `🟡 Le falta 1 requisito (${nombres(faltantes, nombresTabla)}).` };
   }
-  if (n === 2) return { grupo: 2, etiqueta: '🟡', mensaje: `🟡 Le faltan 2 requisitos (${nombres(faltantes)}).` };
-  return { grupo: 3, etiqueta: '🟠', mensaje: `🟠 Le faltan ${n} requisitos (${nombres(faltantes)}).` };
+  if (n === 2) return { grupo: 2, etiqueta: '🟡', mensaje: `🟡 Le faltan 2 requisitos (${nombres(faltantes, nombresTabla)}).` };
+  return { grupo: 3, etiqueta: '🟠', mensaje: `🟠 Le faltan ${n} requisitos (${nombres(faltantes, nombresTabla)}).` };
 }
 
 /**

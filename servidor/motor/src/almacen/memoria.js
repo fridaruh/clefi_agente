@@ -3,15 +3,23 @@
 
 import { randomUUID } from 'node:crypto';
 
-const ahora = () => new Date().toISOString();
 const copia = (x) => (x == null ? x : structuredClone(x));
 
-export function crearAlmacenMemoria({ talleres = [], aliados = null, preguntas = null } = {}) {
+// `reloj` permite que las pruebas usen la misma hora simulada que el motor.
+export function crearAlmacenMemoria({
+  talleres = [], aliados = null, preguntas = null, requisitos = [], contenidos = [], plantillas = [], equipo = [],
+  reloj = () => new Date(),
+} = {}) {
+  const ahora = () => reloj().toISOString();
   const db = {
     talleres: talleres.map((t) => ({ id: randomUUID(), activo: true, ...t })),
     participantes: [], diagnosticos: [], respuestas: [], resultados: [], match_aliados: [],
     envios_enlace: [], ruta2: [], satisfaccion: [], mensajes_log: [], mensajes_procesados: new Map(),
+    // Tablas del panel de seguimiento
+    requisitos_aliado: copia(requisitos), contenidos_detalle: copia(contenidos), plantillas_resultado: copia(plantillas),
+    canal_estado: [], uso_modelo: [], equipo: copia(equipo), usuarios_auth: [],
   };
+  let siguienteId = 1;
 
   const upsert = (tabla, clave, valor) => {
     const i = db[tabla].findIndex((r) => r[clave] === valor[clave]);
@@ -138,5 +146,46 @@ export function crearAlmacenMemoria({ talleres = [], aliados = null, preguntas =
 
     async envioPorId(id) { return copia(db.envios_enlace.find((e) => e.id === id) || null); },
     async participantePorId(id) { return copia(db.participantes.find((p) => p.id === id) || null); },
+
+    // ------------------------------------------------ panel de seguimiento
+
+    async cargarRequisitosAliado() {
+      return copia(db.requisitos_aliado.filter((r) => r.activo !== false)
+        .sort((a, b) => a.aliado_id.localeCompare(b.aliado_id) || (a.orden ?? 0) - (b.orden ?? 0)));
+    },
+    async cargarContenidosDetalle() { return copia(db.contenidos_detalle.filter((c) => c.activo !== false)); },
+    async cargarPlantillaPublicada() { return copia(db.plantillas_resultado.find((p) => p.estado === 'publicada') || null); },
+
+    /** Resultado de la versión completa más reciente anterior a `version` (para {{cambio_vs_anterior}}). */
+    async resultadoAnterior(participanteId, version) {
+      const previo = db.diagnosticos
+        .filter((d) => d.participante_id === participanteId && d.estado === 'completo' && d.version < version)
+        .sort((a, b) => b.version - a.version)[0];
+      return previo ? this.resultadoDe(previo.id) : null;
+    },
+
+    async registrarUsoModelo(fila) { db.uso_modelo.push({ id: siguienteId++, creado_en: ahora(), ...fila }); },
+
+    async registrarCanalEstado(fila) {
+      const f = { id: siguienteId++, revisado_en: ahora(), origen: 'cron', ...fila };
+      db.canal_estado.push(f);
+      return copia(f);
+    },
+    async ultimasRevisionesCanal(n) {
+      return copia([...db.canal_estado].sort((a, b) => b.id - a.id).slice(0, n));
+    },
+
+    async adminsActivos() { return copia(db.equipo.filter((e) => e.rol === 'admin' && e.activo !== false)); },
+
+    /** Simula supabase.auth.admin.inviteUserByEmail. Devuelve { user_id, ya_existia }. */
+    async invitarUsuario(correo, redirectTo) {
+      const existe = db.usuarios_auth.find((u) => u.email === correo);
+      if (existe) return { user_id: existe.id, ya_existia: true };
+      const u = { id: randomUUID(), email: correo, invitado_con: redirectTo };
+      db.usuarios_auth.push(u);
+      return { user_id: u.id, ya_existia: false };
+    },
+
+    async guardarMiembroEquipo(fila) { return upsert('equipo', 'user_id', fila); },
   };
 }
